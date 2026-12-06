@@ -113,7 +113,7 @@ export function articleJsonLd(article: NewsArticle) {
       name: SITE_NAME,
       logo: {
         "@type": "ImageObject",
-        url: `${SITE_URL}/logo.png`,
+        url: `${SITE_URL}/logo.jpg`,
       },
     },
     mainEntityOfPage: {

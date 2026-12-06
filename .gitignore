@@ -8,6 +8,9 @@
 # production
 /build
 
+# vercel (project link — Vercel CLI says not to share this folder)
+.vercel
+
 # misc
 .DS_Store
 *.pem

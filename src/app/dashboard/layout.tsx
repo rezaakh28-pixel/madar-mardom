@@ -8,6 +8,14 @@ import { getSession } from "@/lib/session";
 import { getCategoryBySlug } from "@/lib/mock-data";
 import { logoutAction } from "@/app/login/actions";
 
+// The dashboard is per-user (session cookie) and is always rendered on demand,
+// so skip the build-time prerender attempt altogether. Without this, `next
+// build` still kicks off each page's database queries before bailing out on
+// the session cookie — a slow or unreachable database then stalls the build
+// for a minute per page (the static-generation timeout) for pages that were
+// never going to be static in the first place.
+export const dynamic = "force-dynamic";
+
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   if (!session) redirect("/login");

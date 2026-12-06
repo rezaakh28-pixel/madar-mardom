@@ -122,7 +122,12 @@ export function mapArticle(article: Article & { author: User }, viewer: ContentV
 
 // A published article only counts once its scheduled publishedAt has passed —
 // this is how "schedule for later" works without needing a background job.
-const PUBLISHED_WHERE = { status: "PUBLISHED" as const, publishedAt: { lte: new Date() } };
+// Built per call on purpose, never a module-level constant: "now" evaluated at
+// module scope is frozen at cold start, so a warm serverless instance would
+// keep hiding a scheduled article until it happened to be recycled.
+function publishedWhere() {
+  return { status: "PUBLISHED" as const, publishedAt: { lte: new Date() } };
+}
 
 /**
  * Up to 3 articles for the homepage "خبر ویژه" row, ordered by their
@@ -132,7 +137,7 @@ const PUBLISHED_WHERE = { status: "PUBLISHED" as const, publishedAt: { lte: new 
  */
 export async function getFeaturedArticles(): Promise<NewsArticle[]> {
   const featured = await db.article.findMany({
-    where: { ...PUBLISHED_WHERE, featuredRank: { in: [1, 2, 3] } },
+    where: { ...publishedWhere(), featuredRank: { in: [1, 2, 3] } },
     include: { author: true },
     orderBy: { featuredRank: "asc" },
   });
@@ -142,7 +147,7 @@ export async function getFeaturedArticles(): Promise<NewsArticle[]> {
   }
 
   const filler = await db.article.findMany({
-    where: { ...PUBLISHED_WHERE, id: { notIn: featured.map((a) => a.id) } },
+    where: { ...publishedWhere(), id: { notIn: featured.map((a) => a.id) } },
     include: { author: true },
     orderBy: { publishedAt: "desc" },
     take: 3 - featured.length,
@@ -158,13 +163,13 @@ export async function getFeaturedArticles(): Promise<NewsArticle[]> {
  */
 export async function getHeroHeadline(): Promise<NewsArticle | null> {
   const picked = await db.article.findFirst({
-    where: { ...PUBLISHED_WHERE, isHeroHeadline: true },
+    where: { ...publishedWhere(), isHeroHeadline: true },
     include: { author: true },
   });
   if (picked) return mapArticle(picked);
 
   const fallback = await db.article.findFirst({
-    where: PUBLISHED_WHERE,
+    where: publishedWhere(),
     include: { author: true },
     orderBy: { publishedAt: "desc" },
   });
@@ -184,7 +189,7 @@ export async function clearHeroHeadline() {
 
 export async function getLatestArticles(limit = 6): Promise<NewsArticle[]> {
   const articles = await db.article.findMany({
-    where: PUBLISHED_WHERE,
+    where: publishedWhere(),
     include: { author: true },
     orderBy: { publishedAt: "desc" },
     take: limit,
@@ -196,20 +201,20 @@ export async function getLatestArticles(limit = 6): Promise<NewsArticle[]> {
 export async function getLatestArticlesPaginated(page: number, pageSize: number): Promise<PaginatedArticles> {
   const [articles, totalCount] = await Promise.all([
     db.article.findMany({
-      where: PUBLISHED_WHERE,
+      where: publishedWhere(),
       include: { author: true },
       orderBy: { publishedAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
-    db.article.count({ where: PUBLISHED_WHERE }),
+    db.article.count({ where: publishedWhere() }),
   ]);
   return { articles: articles.map((a) => mapArticle(a)), totalCount };
 }
 
 export async function getMostVisited(limit = 5): Promise<NewsArticle[]> {
   const articles = await db.article.findMany({
-    where: PUBLISHED_WHERE,
+    where: publishedWhere(),
     include: { author: true },
     orderBy: { viewCount: "desc" },
     take: limit,
@@ -219,7 +224,7 @@ export async function getMostVisited(limit = 5): Promise<NewsArticle[]> {
 
 export async function getArticlesByCategory(slug: string, limit?: number): Promise<NewsArticle[]> {
   const articles = await db.article.findMany({
-    where: { ...PUBLISHED_WHERE, categorySlug: slug },
+    where: { ...publishedWhere(), categorySlug: slug },
     include: { author: true },
     orderBy: { publishedAt: "desc" },
     take: limit,
@@ -238,7 +243,7 @@ export async function getArticlesByCategoryPaginated(
   page: number,
   pageSize: number
 ): Promise<PaginatedArticles> {
-  const where = { ...PUBLISHED_WHERE, categorySlug: slug };
+  const where = { ...publishedWhere(), categorySlug: slug };
   const [articles, totalCount] = await Promise.all([
     db.article.findMany({
       where,
@@ -266,7 +271,7 @@ export async function getArticleBySlug(slug: string): Promise<NewsArticle | null
 
 export async function getRelatedArticles(article: NewsArticle, limit = 3): Promise<NewsArticle[]> {
   const articles = await db.article.findMany({
-    where: { ...PUBLISHED_WHERE, categorySlug: article.category.slug, slug: { not: article.slug } },
+    where: { ...publishedWhere(), categorySlug: article.category.slug, slug: { not: article.slug } },
     include: { author: true },
     orderBy: { publishedAt: "desc" },
     take: limit,
@@ -277,7 +282,7 @@ export async function getRelatedArticles(article: NewsArticle, limit = 3): Promi
 export async function getAuthorByUsername(username: string): Promise<Author | null> {
   const user = await db.user.findUnique({ where: { username } });
   if (!user) return null;
-  const articleCount = await db.article.count({ where: { authorId: user.id, ...PUBLISHED_WHERE } });
+  const articleCount = await db.article.count({ where: { authorId: user.id, ...publishedWhere() } });
   return mapAuthor(user, articleCount);
 }
 
@@ -285,7 +290,7 @@ export async function getArticlesByAuthor(username: string): Promise<NewsArticle
   const user = await db.user.findUnique({ where: { username } });
   if (!user) return [];
   const articles = await db.article.findMany({
-    where: { authorId: user.id, ...PUBLISHED_WHERE },
+    where: { authorId: user.id, ...publishedWhere() },
     include: { author: true },
     orderBy: { publishedAt: "desc" },
   });
@@ -499,7 +504,7 @@ export async function createCitizenReportArticle(input: CreateCitizenReportInput
 
 export async function getCitizenReports(limit?: number): Promise<NewsArticle[]> {
   const articles = await db.article.findMany({
-    where: { ...PUBLISHED_WHERE, isCitizenReport: true },
+    where: { ...publishedWhere(), isCitizenReport: true },
     include: { author: true },
     orderBy: { publishedAt: "desc" },
     take: limit,
@@ -513,7 +518,7 @@ export async function searchArticles(query: string, limit = 24): Promise<NewsArt
 
   const articles = await db.article.findMany({
     where: {
-      ...PUBLISHED_WHERE,
+      ...publishedWhere(),
       OR: [
         { title: { contains: trimmed, mode: "insensitive" } },
         { body: { contains: trimmed, mode: "insensitive" } },
@@ -530,7 +535,7 @@ export async function searchArticles(query: string, limit = 24): Promise<NewsArt
 
 export async function getArticlesByTag(tag: string, limit?: number): Promise<NewsArticle[]> {
   const articles = await db.article.findMany({
-    where: { ...PUBLISHED_WHERE, tags: { has: tag } },
+    where: { ...publishedWhere(), tags: { has: tag } },
     include: { author: true },
     orderBy: { publishedAt: "desc" },
     take: limit,
@@ -609,7 +614,7 @@ export async function getLatestSpecialCase(): Promise<HomeSpecialCase | null> {
     include: {
       _count: { select: { articles: true } },
       articles: {
-        where: PUBLISHED_WHERE,
+        where: publishedWhere(),
         orderBy: { publishedAt: "desc" },
         take: 3,
         select: { slug: true, title: true },
@@ -674,7 +679,7 @@ export async function getSpecialCaseBySlugPublic(slug: string): Promise<SpecialC
     where: { slug },
     include: {
       articles: {
-        where: PUBLISHED_WHERE,
+        where: publishedWhere(),
         include: { author: true },
         orderBy: { publishedAt: "desc" },
       },

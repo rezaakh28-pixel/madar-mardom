@@ -17,7 +17,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "next": "15.5.21",
+    "next": "15.5.29",
     "react": "19.0.8",
     "react-dom": "19.0.8",
     "typescript": "5.6.3",
@@ -41,7 +41,7 @@
     "date-fns": "4.1.0",
     "date-fns-jalali": "4.1.0-0",
     "@vercel/blob": "0.27.0",
-    "sharp": "0.33.5"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/node": "22.9.0",
@@ -53,7 +53,7 @@
     "postcss": "8.4.49",
     "tailwindcss": "3.4.15",
     "eslint": "8.57.1",
-    "eslint-config-next": "15.5.21",
+    "eslint-config-next": "15.5.29",
     "@tailwindcss/typography": "0.5.15"
   }
 }
